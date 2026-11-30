@@ -952,6 +952,7 @@ for (var i = octave - 1; i >= 0; i--)
 
 var keyCount = 0, lumaBoards = [[], [], [], [], []];
 var keyboard = document.getElementById("keyboard");
+var keyboardViewport = document.getElementById("keyboard-viewport");
 var range = Math.min(50, 4 * octave);
 var center;
 var basicLs = /*Lstep == sstep ? Lnum + snum / 2 :*/ Lnum * 2 + snum;
@@ -1308,6 +1309,66 @@ function onmove(e) {
     }
   }
 }
+function releaseTouches(e) {
+  for (var i = 0; i < e.changedTouches.length; i++) {
+    var touch = e.changedTouches[i];
+    if (isDown[touch.identifier]) onup(touch);
+  }
+}
+var lastKeyboardTap = null;
+var repeatedTap = null;
+
+keyboardViewport.addEventListener('touchstart', function(e) {
+  var previousTap = lastKeyboardTap;
+  lastKeyboardTap = null;
+  repeatedTap = null;
+  if (!previousTap || !e.cancelable || e.touches.length !== 1) return;
+
+  var touch = e.changedTouches[0];
+  if (e.timeStamp - previousTap.time > 350 ||
+      Math.hypot(touch.clientX - previousTap.x, touch.clientY - previousTap.y) > 48) return;
+
+  // Some iOS versions can recognize double-tap zoom before touchend cancels it.
+  e.preventDefault();
+  repeatedTap = {
+    touch: touch,
+    left: keyboardViewport.scrollLeft,
+    top: keyboardViewport.scrollTop,
+    dragging: false
+  };
+}, { passive: false });
+
+keyboardViewport.addEventListener('touchmove', function(e) {
+  if (!repeatedTap || e.touches.length !== 1) return;
+
+  var touch = e.changedTouches[0];
+  var dx = touch.clientX - repeatedTap.touch.clientX;
+  var dy = touch.clientY - repeatedTap.touch.clientY;
+  if (!repeatedTap.dragging) {
+    if (Math.hypot(dx, dy) < 8) return;
+    repeatedTap.dragging = true;
+    // The canceled touchstart prevents native panning for this touch.
+    if (isDown[touch.identifier]) onup(touch);
+  }
+  keyboardViewport.scrollTo(repeatedTap.left - dx, repeatedTap.top - dy);
+}, { passive: true });
+
+keyboardViewport.addEventListener('touchend', function(e) {
+  var touch = e.changedTouches[0];
+  if (e.cancelable) {
+    e.preventDefault();
+    if (e.touches.length === 0 && e.changedTouches.length === 1 && !repeatedTap?.dragging) {
+      lastKeyboardTap = { time: e.timeStamp, x: touch.clientX, y: touch.clientY };
+    }
+  }
+  repeatedTap = null;
+}, { passive: false });
+
+keyboardViewport.addEventListener('touchcancel', function() {
+  repeatedTap = null;
+  lastKeyboardTap = null;
+});
+
 function initEventHandlers() {
   document.documentElement.onmousedown = ondown;
   document.documentElement.onmouseup = onup;
@@ -1322,26 +1383,21 @@ function initEventHandlers() {
 
     for (var i = 0; i < e.changedTouches.length; i++)
     {
-      // e.preventDefault();
       ondown(e.changedTouches[i]);
     }
   }
   document.documentElement.ontouchmove = function(e) {
     for (var i = 0; i < e.changedTouches.length; i++)
       onmove(e.changedTouches[i]);
-    // e.preventDefault();
   }
-  document.documentElement.ontouchend = function(e) {
-    for (var i = 0; i < e.changedTouches.length; i++)
-      onup(e.changedTouches[i]);
-    // e.preventDefault();
-  }
+  document.documentElement.ontouchend = releaseTouches;
+  document.documentElement.ontouchcancel = releaseTouches;
 }
 
 function scrollCenter() {
-  window.scrollTo(
-    center.x - window.innerWidth / 2, 
-    center.y - window.innerHeight / 2
+  keyboardViewport.scrollTo(
+    center.x - keyboardViewport.clientWidth / 2,
+    center.y - keyboardViewport.clientHeight / 2
   );
 }
 var handler = setInterval(scrollCenter, 100);

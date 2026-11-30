@@ -50,6 +50,13 @@ a {
   right: 1em;
   z-index: 2;
 }
+#keyboard-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  scroll-axis-lock: none;
+  touch-action: manipulation;
+}
 #keyboard {
   position: absolute;
   top: 0em;
